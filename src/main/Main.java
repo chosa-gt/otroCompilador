@@ -40,8 +40,14 @@ public class Main extends JFrame {
         itemCompilar.addActionListener(e -> ejecutarCompilacion());
         menuCompilar.add(itemCompilar);
 
+        JMenu menuAcercaDe = new JMenu("Acerca de");
+        JMenuItem itemInfo = new JMenuItem("Información del Autor");
+        itemInfo.addActionListener(e -> mostrarAcercaDe());
+        menuAcercaDe.add(itemInfo);
+
         menuBar.add(menuArchivo);
         menuBar.add(menuCompilar);
+        menuBar.add(menuAcercaDe);
         setJMenuBar(menuBar);
 
         // --- Panel Principal (Split: Editor / Resultados) ---
@@ -204,6 +210,33 @@ public class Main extends JFrame {
             txtConsola.append("Error fatal durante la compilación:\n" + e.getMessage() + "\n");
             e.printStackTrace();
         }
+    }
+
+    private void mostrarAcercaDe() {
+        String html = "<html><body style='font-family: sans-serif; width: 300px;'>" +
+                "<h2>Compilador Java (CUP/JFlex)</h2>" +
+                "<p><b>Autor:</b> Daniel Casasola</p>" +
+                "<p><b>Universidad:</b> Universidad de San Carlos de Guatemala - CUNOR -</p>" +
+                "<p><b>Tecnologías usadas:</b><br>" +
+                "&nbsp;&nbsp;&bull; Java (Swing)<br>" +
+                "&nbsp;&nbsp;&bull; JFlex (Análisis Léxico)<br>" +
+                "&nbsp;&nbsp;&bull; CUP (Análisis Sintáctico / Semántico)<br>" +
+                "&nbsp;&nbsp;&bull; Código Intermedio (Cuádruplos)</p>" +
+                "<p><b>Repositorio GitHub:</b><br>" +
+                "<a href='https://github.com/chosa-gt/otroCompilador.git'>https://github.com/chosa-gt/otroCompilador.git</a></p>"
+                +
+                "</body></html>";
+
+        JEditorPane ep = new JEditorPane("text/html", html);
+        ep.setEditable(false);
+        ep.setOpaque(true);
+        ep.setBackground(UIManager.getColor("Panel.background"));
+
+        JScrollPane sp = new JScrollPane(ep);
+        sp.setPreferredSize(new Dimension(400, 300));
+        sp.setBorder(null);
+
+        JOptionPane.showMessageDialog(this, sp, "Acerca de", JOptionPane.INFORMATION_MESSAGE);
     }
 
     public static void main(String[] args) {
