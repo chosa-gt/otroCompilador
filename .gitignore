@@ -1,0 +1,22 @@
+# Compilados de Java
+*.class
+out/
+bin/
+
+# Archivos generados por JFlex y CUP
+src/lexico/Lexer.java
+src/lexico/Lexer.java~
+src/sintactico/Parser.java
+src/sintactico/sym.java
+
+# Archivos de configuración de IDEs
+.classpath
+.project
+.settings/
+.idea/
+*.iml
+.vscode/
+
+# Otros
+.DS_Store
+Thumbs.db

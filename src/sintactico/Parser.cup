@@ -1,0 +1,219 @@
+package sintactico;
+
+import java_cup.runtime.*;
+import util.TablaSimbolos;
+import util.ManejadorErrores;
+import backend.GeneradorCodigo;
+
+parser code {:
+    // Metodos para el manejo de errores
+    public void report_error(String message, Object info) {
+        String msg = message;
+        int linea = 0;
+        int columna = 0;
+        
+        if (info instanceof java_cup.runtime.Symbol) {
+            java_cup.runtime.Symbol s = ((java_cup.runtime.Symbol) info);
+            if (s.left >= 0) {
+                linea = s.left + 1;
+                columna = s.right + 1;
+                if (columna == 1 && s.right == 0) { // fix for edge case where col is 0
+                     // keep calculated logic
+                }
+                msg += " en linea " + linea + ", columna " + columna;
+            }
+        }
+        System.err.println("Error Sintáctico: " + msg);
+        ManejadorErrores.agregar("Sintáctico", message, linea, columna);
+    }
+
+    public void report_fatal_error(String message, Object info) {
+        report_error(message, info);
+        // NO hacer System.exit(1)
+        throw new RuntimeException("Error fatal de sintaxis: " + message);
+    }
+
+    public void validarTipos(String tipo, Object valor, int linea, int columna) {
+        String tipoValor = "desconocido";
+        
+        if (valor instanceof Integer) tipoValor = "int";
+        else if (valor instanceof Float || valor instanceof Double) tipoValor = "float/double";
+        else if (valor instanceof String) {
+            String s = (String)valor;
+            if (s.equals("true") || s.equals("false")) tipoValor = "boolean";
+            else if (s.startsWith("\"")) tipoValor = "String";
+            else if (s.startsWith("'")) tipoValor = "char";
+            else if (s.startsWith("_t")) {
+                // Es un temporal generado por expresiones aritméticas
+                // Asumimos que es numérico (int o float)
+                tipoValor = "int"; // Por defecto asumimos int para temporales
+            }
+            else {
+                // Es un ID (nombre de variable), buscar su tipo en la tabla
+                util.Simbolo simbolo = TablaSimbolos.buscar(s);
+                if (simbolo != null) {
+                    tipoValor = simbolo.getTipo();
+                }
+            }
+        }
+
+        // Reglas de compatibilidad básicas
+        boolean compatible = false;
+        
+        if (tipo.equals("int") || tipo.equals("short") || tipo.equals("byte") || tipo.equals("long")) {
+             if (tipoValor.equals("int")) compatible = true;
+        } else if (tipo.equals("float") || tipo.equals("double")) {
+             if (tipoValor.equals("int") || tipoValor.equals("float/double")) compatible = true;
+        } else if (tipo.equals("boolean")) {
+             if (tipoValor.equals("boolean")) compatible = true;
+        } else if (tipo.equals("String")) {
+             if (tipoValor.equals("String")) compatible = true;
+        } else if (tipo.equals("char")) {
+             if (tipoValor.equals("char")) compatible = true;
+        }
+        
+        if (!compatible) {
+             String msg = "Error Semántico: Tipo incorrecto. Se esperaba '" + tipo + "' pero se encontró '" + tipoValor + "'";
+             System.err.println(msg);
+             ManejadorErrores.agregar("Semántico", msg, linea, columna);
+        }
+    }
+:};
+
+// --- Terminales (Tokens declarados en Lexer.flex) ---
+// --- Terminales (Tokens declarados en Lexer.flex) ---
+terminal INT, BYTE, SHORT, LONG, FLOAT, DOUBLE, BOOLEAN, CHAR;
+terminal PUBLIC, CLASS, STATIC, VOID, MAIN, STRING;
+terminal TRUE, FALSE;
+terminal String ID, L_STRING;
+terminal Integer NUM;
+terminal Float NUM_FLOAT;
+terminal Character L_CHAR;
+terminal IGUAL, PUNTO_COMA;
+terminal LLAVE_A, LLAVE_C, PAR_A, PAR_C, COR_A, COR_C;
+terminal MAS, MENOS, POR, DIV;
+
+// --- No Terminales ---
+non terminal programa, sentencia_lista, sentencia;
+non terminal declaracion_clase, cuerpo_clase, metodo_main, declaracion_var, asignacion;
+non terminal Object tipo_dato, valor, expresion;
+
+// Precedencia de operadores (menor a mayor)
+precedence left MAS, MENOS;
+precedence left POR, DIV;
+
+// --- Gramática Inicial ---
+start with programa;
+
+programa ::= declaracion_clase
+          ;
+
+declaracion_clase ::= PUBLIC CLASS ID:nombre LLAVE_A cuerpo_clase LLAVE_C
+                    {: 
+                        System.out.println("Clase completa detectada: " + nombre); 
+                        TablaSimbolos.agregar(nombre, "Clase", "public", nombreleft + 1, nombreright + 1);
+                    :}
+                    ;
+
+cuerpo_clase ::= metodo_main
+               | sentencia_lista
+               | /* vacio */
+               ;
+
+metodo_main ::= PUBLIC STATIC VOID MAIN:m PAR_A STRING COR_A COR_C ID:args PAR_C LLAVE_A sentencia_lista LLAVE_C
+              {: 
+                  System.out.println("Metodo main detectado"); 
+                  TablaSimbolos.agregar("main", "Metodo", "public static void", mleft + 1, mright + 1);
+                  TablaSimbolos.agregar(args, "Parametro", "String[]", argsleft + 1, argsright + 1);
+              :}
+              ;
+
+sentencia_lista ::= sentencia_lista sentencia
+                 | sentencia
+                 ;
+
+sentencia ::= declaracion_var
+            | asignacion
+            | error PUNTO_COMA {: System.err.println("Recuperado de error sintáctico (Pánico)."); :}
+            ;
+
+tipo_dato ::= INT {: RESULT = "int"; :}
+            | BYTE {: RESULT = "byte"; :}
+            | SHORT {: RESULT = "short"; :}
+            | LONG {: RESULT = "long"; :}
+            | FLOAT {: RESULT = "float"; :}
+            | DOUBLE {: RESULT = "double"; :}
+            | BOOLEAN {: RESULT = "boolean"; :}
+            | CHAR {: RESULT = "char"; :}
+            | STRING {: RESULT = "String"; :}
+            ;
+
+valor ::= TRUE {: RESULT = "true"; :}
+        | FALSE {: RESULT = "false"; :}
+        | L_STRING:v {: RESULT = "\"" + v + "\""; :}
+        | L_CHAR:v {: RESULT = "'" + v + "'"; :}
+        | expresion:e {: RESULT = e; :}
+        ;
+
+expresion ::= expresion:e1 MAS expresion:e2
+            {:
+                String temp = GeneradorCodigo.nuevoTemporal();
+                GeneradorCodigo.generar("+", e1.toString(), e2.toString(), temp);
+                RESULT = temp;
+            :}
+            | expresion:e1 MENOS expresion:e2
+            {:
+                String temp = GeneradorCodigo.nuevoTemporal();
+                GeneradorCodigo.generar("-", e1.toString(), e2.toString(), temp);
+                RESULT = temp;
+            :}
+            | expresion:e1 POR expresion:e2
+            {:
+                String temp = GeneradorCodigo.nuevoTemporal();
+                GeneradorCodigo.generar("*", e1.toString(), e2.toString(), temp);
+                RESULT = temp;
+            :}
+            | expresion:e1 DIV expresion:e2
+            {:
+                String temp = GeneradorCodigo.nuevoTemporal();
+                GeneradorCodigo.generar("/", e1.toString(), e2.toString(), temp);
+                RESULT = temp;
+            :}
+            | PAR_A expresion:e PAR_C {: RESULT = e; :}
+            | NUM:v {: RESULT = v; :}
+            | NUM_FLOAT:v {: RESULT = v; :}
+            | ID:v {: RESULT = v; :}
+            ;
+
+declaracion_var ::= tipo_dato:t ID:nombre IGUAL valor:v PUNTO_COMA
+                  {: 
+                      if (TablaSimbolos.buscar(nombre) != null) {
+                           String msg = "Error Semántico: Variable '" + nombre + "' ya declarada.";
+                           System.err.println(msg);
+                           ManejadorErrores.agregar("Semántico", msg, nombreleft + 1, nombreright + 1);
+                      } else {
+                           validarTipos((String)t, v, nombreleft + 1, nombreright + 1);
+                           System.out.println("Declaración: " + t + " " + nombre + " = " + v); 
+                           TablaSimbolos.agregar(nombre, t.toString(), v.toString(), nombreleft + 1, nombreright + 1);
+                           GeneradorCodigo.generar("=", v.toString(), null, nombre);
+                      }
+                  :}
+                  ;
+
+asignacion ::= ID:nombre IGUAL valor:v PUNTO_COMA
+             {:
+                 util.Simbolo s = TablaSimbolos.buscar(nombre);
+                 if (s == null) {
+                     String msg = "Error Semántico: Variable '" + nombre + "' no declarada.";
+                     System.err.println(msg);
+                     ManejadorErrores.agregar("Semántico", msg, nombreleft + 1, nombreright + 1);
+                 } else {
+                     validarTipos(s.getTipo(), v, nombreleft + 1, nombreright + 1);
+                     System.out.println("Asignación: " + nombre + " = " + v);
+                     s.setValor(v.toString());
+                     GeneradorCodigo.generar("=", v.toString(), null, nombre);
+                     // Forzamos actualización visual (truco simple: remover y re-agregar o confiar en re-render)
+                     // En este caso, Main.java recarga la tabla desde cero, asi que el cambio en memoria es suficiente.
+                 }
+             :}
+             ;
